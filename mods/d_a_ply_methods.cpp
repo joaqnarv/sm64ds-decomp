@@ -16210,6 +16210,26 @@ int daPly_c::St_ButtSlide_Main() {
         }
         TiltToFloor(0);
         TiltBodyButtSlide();
+        /*
+         * The grounded ButtSlide state does not otherwise use mStateStep.
+         * For an Odyssey roll, treat bit 7 as an enable and bits 0..6 as a
+         * frame counter. mAngle.x is a 16-bit turn (0x10000 == 360 degrees),
+         * so adding one sixteenth-turn per frame produces one forward
+         * somersault in 17 updates, ending at the original floor pitch.
+         * Phase 1 clears mStateStep on take-off; phase 2 restores upright pose.
+         *
+         * This is intentionally only the motion prototype. Animation 0x41 is
+         * still the stock SM64DS butt-slide clip, not a custom curled roll BCA.
+         */
+        if (param1 == 0 && (mStateStep & 0x80) != 0) {
+            u8 rollFrame = (u8)(mStateStep & 0x7f);
+            mAngle.x = (s16)(mAngle.x + (rollFrame << 12));
+            if (rollFrame >= 16) {
+                mStateStep = 0;
+            } else {
+                mStateStep = (u8)(0x80 | (rollFrame + 1));
+            }
+        }
         break;
     case 1:
         mAngle.z = 0;
@@ -20040,6 +20060,17 @@ int daPly_c::Behavior() {
         data_0209f498[gActivePlayerSlot].ny < -0x800 &&
         (data_0209f498[gActivePlayerSlot].pressed & 0x0002) != 0) {
         this->BeginSliding(1);
+        if (this->IsState(data_ov002_02110334)) {
+            /*
+             * Odyssey roll prototype: enter the native grounded slide, give
+             * it a short speed burst, and mark its unused grounded step byte
+             * for a one-revolution visual roll in St_ButtSlide_Main().
+             */
+            if (mHorzSpeed < 0x28000) {
+                mHorzSpeed = 0x28000;
+            }
+            mStateStep = 0x80;
+        }
     }
 
     {
