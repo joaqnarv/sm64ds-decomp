@@ -16803,7 +16803,28 @@ int daPly_c::St_GroundPound_Main() {
              * landing and gravity path; this only changes the take-off speed.
              */
             if (st > 1 && param1 == 0 && mIsAirborne == 0 &&
+                (data_0209f498[gActivePlayerSlot].held & 0x400) != 0 &&
+                (data_0209f498[gActivePlayerSlot].pressed & 1) != 0) {
+                /*
+                 * Odyssey ground-pound roll cancel: hold the native crouch
+                 * action and tap the native attack/cap action after impact.
+                 * Reuse the same slide + curled-roll path as Down + Jump.
+                 */
+                if (mHorzSpeed < 0x28000) {
+                    mHorzSpeed = 0x28000;
+                }
+                this->BeginSliding(1);
+                if (this->IsState(data_ov002_02110334)) {
+                    mStateStep = 0x80;
+                }
+                return 1;
+            }
+            if (st > 1 && param1 == 0 && mIsAirborne == 0 &&
                 (data_0209f498[gActivePlayerSlot].pressed & 2) != 0) {
+                /*
+                 * Odyssey-style Ground Pound Jump. Reuse the native jump
+                 * state and give it a stronger vertical launch.
+                 */
                 mJumpComboStage = 0;
                 mJumpComboTimer = 0;
                 this->ChangeState(data_ov002_0211019c);
