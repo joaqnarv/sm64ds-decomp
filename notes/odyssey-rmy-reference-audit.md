@@ -163,3 +163,43 @@ A real proof-of-concept should add a dedicated captured-mode branch in the Goomb
 5. restores both actors on a bounded exit condition (for example, capture button release/timeout or damage), including camera, collision and animation state.
 
 Do not use the Goomba's existing death/tumble or Yoshi-eating path as the capture implementation; those paths remove, respawn, or throw the actor and cannot safely restore it as a playable character. The Goomba overlay and its profile data are currently in `src/`, whose source must remain byte-identical to retail. A modded replacement therefore needs an explicitly budgeted overlay allocation and a successful `rombuild.py --profile mods` link check before code changes are accepted.
+
+
+## Source implementation milestone — 2026-12-14
+
+The first Cappy/capture gameplay prototype is now committed in `mods/d_a_ply_methods.cpp` on `odyssey/native-movement-v1`.
+
+### Implemented in source
+
+- Mario's mapped attack action now launches the registered actor `0x10d` using cap type 17 (the existing large-collider slide/touch profile), instead of allocating a new unregistered actor class.
+- The cap icon is unlinked and disabled for the thrown actor. Its render matrix is supplied through the actor's existing `mCarryMatrix` path so the collectible touch handler cannot hand it back to Mario or turn the projectile into a pickup.
+- The projectile uses the original actor movement, mesh collision, cylinder collision and cap model/render lifecycle. The mod updates its transform while it flies.
+- The projectile has four mod-only phases stored in the cap's unused-for-this-profile `mTakenStep`: outbound (0xc5), brief hover (0xc6), return (0xc7), and capturing (0xc8). Pressing attack again requests return.
+- During the airborne attack-cancel path, Down + attack still enters the native Dive state; the ordinary attack action launches or recalls Cappy for Mario.
+- Contact with actor ID 201 is accepted only when it is the small Goomba profile (`GOOMBA_SMALL`) and not already in a death/tumble state.
+- During that one capture, Mario is hidden and his normal body collision/control are disabled. The small Goomba is moved through its existing Jump state using the already-remapped logical controller input; jump input gives it an upward launch. Pressing the attack action exits, restores Mario visibility/control/collision and sends Cappy back.
+- The captured Goomba is tracked by its actor unique ID and looked up through `dActor_c::FindWithID`; the code does not keep a long-lived raw pointer to a target that may be destroyed.
+
+### Current control behavior
+
+- Mario on ground: mapped attack launches Cappy; while Cappy is active, mapped attack recalls it.
+- Mario in air: mapped attack launches/recalls Cappy; Down + mapped attack enters native Dive.
+- While controlling the small Goomba: move with the existing movement input, jump with the mapped jump action, and press mapped attack to release it.
+
+### Explicitly not implemented yet
+
+- A dedicated Cappy mesh with eyes, bespoke BCA animation, spin trail, catch/return sound, camera motion and full Odyssey hover timing. This version uses the existing Mario cap model.
+- Captures for any target other than the small Goomba.
+- General capture restoration for every exceptional path (death, scene teardown, cutscene interruption, or a target being unloaded during a transition). Those cases still need runtime testing and hardening.
+- A custom, visually accurate roll animation. The existing roll source still bridges through the native butt-slide animation 0x41.
+- Final tuning of run acceleration, air steering, friction, attack timing, and camera.
+
+### Validation status
+
+- Source changes committed: yes.
+- GitHub Actions run/status for the implementation commits: none were reported by the repository.
+- `python tools/rombuild.py --profile mods`: **not run** in this environment. This build requires the project's local ROM extraction and pinned `mwccarm`/`mwldarm` toolchain.
+- Emulator/original-DS verification: **not run**.
+- The implementation source has grown by several kilobytes. The current mod delinks entry for `mods/d_a_ply_methods.cpp` still reserves its pre-existing overlay range; only an actual `rombuild.py --profile mods` link can confirm whether the generated code and data fit. Do not treat this source milestone as a working ROM until that gate passes.
+
+The implementation is an early playable-mechanics prototype in source, not a verified NDS build.
