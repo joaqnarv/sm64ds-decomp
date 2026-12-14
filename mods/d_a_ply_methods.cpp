@@ -16223,9 +16223,38 @@ int daPly_c::St_ButtSlide_Main() {
          */
         if (param1 == 0 && (mStateStep & 0x80) != 0) {
             u8 rollFrame = (u8)(mStateStep & 0x7f);
+            s16 curl;
+
+            /* The floor pitch is recomputed above every frame; add the roll
+               phase relative to that base instead of accumulating drift. */
             mAngle.x = (s16)(mAngle.x + (rollFrame << 12));
+
+            /* Curl the torso into the roll, then release it over the last
+               four frames. Bone 8 is the spine and bone 15 is the head in
+               Mario's 16-bone BMD; these fields are applied by the ordinary
+               player model update in func_ov002_020e640c(). */
+            if (rollFrame < 4) {
+                curl = (s16)(rollFrame * 0x800);
+            } else if (rollFrame > 12) {
+                curl = (s16)((16 - rollFrame) * 0x800);
+            } else {
+                curl = 0x2000;
+            }
+            mSpineRot[1] = 0;
+            mSpineRot[2] = curl;
+            mHeadRot[0] = (s16)(-curl / 2);
+            mHeadRot[1] = 0;
+            mHeadRot[2] = 0;
+            mHeadRotMode = 1;
+
             if (rollFrame >= 16) {
                 mStateStep = 0;
+                mSpineRot[1] = 0;
+                mSpineRot[2] = 0;
+                mHeadRot[0] = 0;
+                mHeadRot[1] = 0;
+                mHeadRot[2] = 0;
+                mHeadRotMode = 0;
             } else {
                 mStateStep = (u8)(0x80 | (rollFrame + 1));
             }
