@@ -16744,6 +16744,25 @@ int daPly_c::St_GroundPound_Main() {
         ((BgChEvt *)&mMeshClsn)->NotifyFloorGroundPounded(this);
         st = mStateTimer;
         if (st != 0) {
+            /*
+             * Odyssey-style Ground Pound Jump. The normal ground-pound impact
+             * opens a short six-frame recovery window. If Mario (param1 == 0)
+             * presses the mapped jump action during that window, reuse the
+             * native jump state and give it a stronger vertical launch.
+             * ChangeState keeps the engine's normal animation, collision,
+             * landing and gravity path; this only changes the take-off speed.
+             */
+            if (st > 1 && param1 == 0 && mIsAirborne == 0 &&
+                (data_0209f498[gActivePlayerSlot].pressed & 2) != 0) {
+                mJumpComboStage = 0;
+                mJumpComboTimer = 0;
+                this->ChangeState(data_ov002_0211019c);
+                mStateTimer = 0;
+                mSpeed.y = 0x28000;
+                mPeakY = mPos.y;
+                mLandSoundPlayed = 0;
+                return 1;
+            }
             if (st == 1) {
                 PlayLandingSoundOnce();
                 this->SetAnim(0x42, 0x40000000, 0x1000, 0);
