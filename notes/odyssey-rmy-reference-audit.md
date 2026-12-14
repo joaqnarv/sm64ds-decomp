@@ -90,16 +90,54 @@ Do not claim Cappy or capture works until actor creation, collision, return, and
 
 | Feature | Branch status |
 |---|---|
-| Input bridge into native slide | Implemented in source; not build- or hardware-verified |
-| Ground Pound Jump | Source transition added in `St_GroundPound_Main`; native jump state with stronger take-off speed and a four-update input window; not built or tested |
-| Odyssey roll | Source prototype: native slide + speed burst + full-body pitch turn + procedural spine/head curl; starts from Down + Jump or crouch + attack after ground-pound impact; still uses stock butt-slide animation 0x41, not built or visually tested |
-| Long jump | Crouch + Jump while moving enters the native long-jump state; source-only, unbuilt |
-| Dive / backflip / side flip / wall jump / triple jump | Corresponding native states and transition code exist; Odyssey remapping/tuning is still incomplete |
+| Input bridge into native movement | Implemented in `mods/d_a_ply_methods.cpp`; source-only, not built or hardware-tested |
+| Ground Pound | Existing native state is reached by the remapped ground-pound action in air states using `CheckAirCancels()`; source path inspected |
+| Ground Pound Jump | Odyssey transition exists in `St_GroundPound_Main`; native jump state with stronger take-off speed and a short recovery window; source-only |
+| Odyssey roll | Source prototype reuses native butt-slide collision/state, adds a speed floor and procedural body curl/rotation; still uses stock animation 0x41 |
+| Long jump | Moving + held crouch/action + jump edge enters native long-jump state; source-only |
+| Dive | Existing air-cancel path uses the attack action to enter `data_ov002_021105bc` (`St_Dive_Init` + `St_StomachSlide_Main`); no new Dive physics added |
+| Backflip / side flip / wall jump / spin / triple-jump combo | Native player states/combos exist; Odyssey timing, remapping and animation quality are not yet verified |
+| Punch / kick / sweep kick / slide kick | Native attack states and collision paths exist; exact Odyssey attack timings and effects are not tuned |
 | Full custom movement physics | Not implemented |
-| Dive/ground-pound/other move remapping | Only Ground Pound Jump has a new Odyssey-style transition; the rest are not mapped |
-| Cappy throw/return/hover | Not implemented |
-| Cap-jump | Not implemented |
+| Cappy throw / return / hover / cap-jump | Not implemented |
 | Capture system | Not implemented |
+| Build / emulator / original DS test | Not run for this branch in this environment |
 | Reference videos transcribed frame by frame | Not yet |
 
 This document is a source-grounded work plan, not a claim that the listed features are complete.
+
+
+## Follow-up engineering audit — 2026-12-14
+
+### 1. Movement foundation and input pipeline
+
+- `dScStage_c::CheckInput()` in `src/game/stages/d_s_stage_methods.cpp` reads physical `PadData`, then translates the 16 input bits through `data_0209214c[control->mode]` into the logical `ControllerInput.held` / `pressed` masks. The touchscreen path separately calculates `mag`, `nx`, `ny` and `ang`. New move bindings must use this logical layer and normalized stick values, never assume a raw Nintendo DS key mask.
+- The player mod's movement bridge runs in `daPly_c::Behavior()` before the active state's main handler. It currently adds the moving long-jump and down-direction roll entry checks. The roll remains a native butt-slide adaptation.
+- The native slide entry helper is `BeginSliding(u32)`. Argument 1 selects the butt-slide state; the state itself continues to use the retail slide collision and surface handling.
+- The current procedural roll rotates the body in the existing butt-slide main path and curls spine/head rotations. It still selects stock animation 0x41. Do not call this a completed Odyssey roll until it has a suitable roll animation, controlled start/loop/end transitions, and tests across flat ground, slopes, walls and landings.
+
+### 2. Native moves and attack paths confirmed in source
+
+- `data_ov002_021105bc` is the Dive state: `St_Dive_Init` followed by `St_StomachSlide_Main`. Its init adds forward speed, an upward impulse, sets airborne state and starts stock animation 0x40.
+- `CheckAirCancels()` already routes the logical attack press (mask 0x0001) to Dive for ordinary characters when airborne, unless an earlier branch handles a held object or a disallowed state. Yoshi takes its own mouth-related branch; Mega uses the native punch/kick state. This means an additional unconditional Dive hook would duplicate/conflict with existing behavior.
+- The logical ground-pound action (mask 0x0400) in `CheckAirCancels()` enters the native Ground Pound state `data_ov002_021105a4`, unless Yoshi has a swallowable object.
+- `St_GroundPound_Main()` already contains the branch added for Ground Pound Jump, which reuses the normal jump state and changes take-off speed. The same recovery branch has a separate roll-cancel path. Both remain source-only.
+- Native jump-combo, backflip, side-flip, wall-jump, spin, long-jump, sweep-kick and slide-kick states are present. The next movement work should focus on state eligibility, timing/physics tuning and correct animation selection rather than cloning those systems.
+
+### 3. Cappy actor architecture: verified boundaries
+
+- `dActor_c::Spawn(actorID, spawnParam, pos, rot, areaID, deathTableID)` is the real actor creation entry point. Actor profiles are registered through `SpawnInfo<T>`; an added actor cannot be assumed to exist merely because a class and factory are written.
+- Actor ID 0x10d is `OBJ_MARIO_CAP`. The existing `daObjMarioCap_c` is a collectible/player-cap actor with pickup, timed, slide, taken, animation and dormant states. Its `InitResources()` loads the original character-cap model/animation sets. It does not implement projectile steering, orbit/return or cap-jump behavior.
+- `dCapEnemy_c` is not an Odyssey capture controller. It is the base used by the cap-wearing Goomba/Boo family; its responsibilities are attaching, releasing, respawning and rendering character-cap models/icons.
+- `CaptureEffect.h` is unrelated to character capture: it defines audio-buffer callbacks/effects.
+- A custom Cappy implementation therefore still needs a runtime actor lifecycle (launch, outbound motion, actor/world collision, return/orbit, hover and cleanup), a safe actor/profile allocation strategy, and model/animation resources suited to the Cappy mesh. Reusing 0x10d is only a possible route if a dedicated spawn-param branch can be isolated from ordinary collectible-cap behavior and the overlay layout can accommodate the changes. That has not been validated.
+
+### 4. Capture-system first target and protocol
+
+- No capture-capable actor/controller protocol was found in the inspected `dCapEnemy_c` or player-cap implementation. The existing enemy base does expose enemy collision/death paths, but those are not equivalent to transferring player control.
+- Before implementing a target, inspect one candidate enemy's constructor, actor process behavior, collision callbacks, model ownership and cleanup path. A capture prototype must explicitly save/restore Mario's state and the target's state, prevent the target AI from fighting the player controller, route input to the captured actor, and restore both sides on timeout, damage, death, area change or cutscene.
+- Start with one small, low-complexity target after that inspection. Do not claim capture works from a hat attachment, a model swap or a disabled enemy alone.
+
+### Validation gate still outstanding
+
+The repository's documented build requires the user's local ROM extraction and pinned proprietary compiler/toolchain. Those files are not contained in the GitHub repository and were not available to this inspection. No ROM build, emulator run or original-DS test was performed in this turn. Source observations and implementation status above must remain distinguished from built/tested behavior.
