@@ -20094,6 +20094,22 @@ int daPly_c::Behavior() {
     TryBecomeFireYoshi();
 
     /*
+     * Odyssey long jump: while moving, hold crouch and tap jump. This uses
+     * the retail long-jump state, so its native animation, horizontal
+     * acceleration, gravity, and landing behavior remain authoritative.
+     * A downward direction is reserved for the roll input immediately below.
+     */
+    if (mIsControlDisabled == 0 && mIsNoControl == 0 &&
+        mIsTakingDamage == 0 && mIsAirborne == 0 &&
+        mHorzSpeed > 0x10000 &&
+        data_0209f498[gActivePlayerSlot].mag > 0xb33 &&
+        data_0209f498[gActivePlayerSlot].ny >= -0x800 &&
+        (data_0209f498[gActivePlayerSlot].held & 0x0400) != 0 &&
+        (data_0209f498[gActivePlayerSlot].pressed & 0x0002) != 0) {
+        this->ChangeState(data_ov002_0211055c);
+    }
+
+    /*
      * Down + the mapped jump action starts the Odyssey roll prototype.
      * ControllerInput is already remapped by the selected control mode:
      * bit 0x0002 is the native jump action, not a raw KEYINPUT bit. Down is
