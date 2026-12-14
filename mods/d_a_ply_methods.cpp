@@ -20004,16 +20004,22 @@ int daPly_c::Behavior() {
     TryBecomeFireYoshi();
 
     /*
-     * Odyssey DS prototype: Down + B starts the native butt-slide while
-     * Mario has momentum and is grounded.  Keep the original movement,
-     * collision and animation state machine; this is an input bridge only.
-     * B is bit 1 (0x0002), Down is bit 7 (0x0080) in the DS key word.
+     * Odyssey DS prototype: down + the native jump/action press starts a
+     * butt-slide while Mario has momentum and is grounded.  ControllerInput
+     * is already remapped by the selected control mode: bit 0x0002 is the
+     * native jump action, not a raw KEYINPUT bit.  Down is read from ny
+     * (negative Y); this is also the direction convention used by the
+     * original climb state when it checks ny < -0xc00.
+     *
+     * Keep the original movement, collision and animation state machine.
+     * This remains an input bridge, not a custom Odyssey roll implementation.
      */
     if (mIsControlDisabled == 0 && mIsNoControl == 0 &&
         mIsTakingDamage == 0 && mIsAirborne == 0 &&
         mHorzSpeed > 0x10000 &&
-        (data_0209f498[gActivePlayerSlot].pressed & 0x0002) != 0 &&
-        (data_0209f498[gActivePlayerSlot].held & 0x0080) != 0) {
+        data_0209f498[gActivePlayerSlot].mag > 0xb33 &&
+        data_0209f498[gActivePlayerSlot].ny < -0x800 &&
+        (data_0209f498[gActivePlayerSlot].pressed & 0x0002) != 0) {
         this->BeginSliding(1);
     }
 
