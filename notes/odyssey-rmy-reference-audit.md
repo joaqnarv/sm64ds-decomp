@@ -141,3 +141,25 @@ This document is a source-grounded work plan, not a claim that the listed featur
 ### Validation gate still outstanding
 
 The repository's documented build requires the user's local ROM extraction and pinned proprietary compiler/toolchain. Those files are not contained in the GitHub repository and were not available to this inspection. No ROM build, emulator run or original-DS test was performed in this turn. Source observations and implementation status above must remain distinguished from built/tested behavior.
+
+
+### 5. First capture target candidate: Goomba (KURIBO_S)
+
+The first low-complexity target candidate is the small Goomba profile, actor ID 201 (`KURIBO_S`), implemented by the same `daKrb_c` class as normal and large Goombas. The profile table confirms three actor registrations (200, 201, 202), and the shared class has an explicit five-state table:
+
+- `STATE_WALK` — wander/chase;
+- `STATE_ATTACKED_MARIO` — reaction to Mario;
+- `STATE_JUMP` — hop;
+- `STATE_TUMBLE` — cap-release/throw reaction;
+- `STATE_PAUSE` — horizontal speed zero until its timer expires.
+
+Why it is a reasonable first candidate: one small model/animation set and a compact AI state machine, plus its collision, model pose, and resource lifetime are already understood in source. Why it is not yet capturable: `Behavior()` always runs target selection, cap state, Yoshi/hit handling, its five-state AI table, hit reaction, position integration, mesh collision, cylinder collision and render-pose update. Reusing `STATE_PAUSE` only freezes walking temporarily; it does not transfer the Goomba's input/physics to the player. `mIsDormant` is also not a capture state: it is a cap-respawn/render-visibility mechanism.
+
+A real proof-of-concept should add a dedicated captured-mode branch in the Goomba overlay (or a controlled actor wrapper) that explicitly:
+1. stores the Goomba's prior AI state, velocities, heading, collision flags and Mario's current player state;
+2. skips autonomous chase/attack behavior while preserving normal world collision and Goomba rendering;
+3. reads the already-remapped player input and applies it to the Goomba's movement;
+4. disables Mario's normal movement/collision only for the capture duration, while keeping the original actor object alive;
+5. restores both actors on a bounded exit condition (for example, capture button release/timeout or damage), including camera, collision and animation state.
+
+Do not use the Goomba's existing death/tumble or Yoshi-eating path as the capture implementation; those paths remove, respawn, or throw the actor and cannot safely restore it as a playable character. The Goomba overlay and its profile data are currently in `src/`, whose source must remain byte-identical to retail. A modded replacement therefore needs an explicitly budgeted overlay allocation and a successful `rombuild.py --profile mods` link check before code changes are accepted.
