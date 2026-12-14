@@ -16969,6 +16969,13 @@ int daPly_c::BeginAttack() {
             cap->mPlayer = this;
             cap->mCapIcon.Unlink();
             cap->mIconKind = 0xff;
+            {
+                Vector3 renderPos;
+                Vec3_Asr(&renderPos, &cap->mPos, 3);
+                Matrix4x3_FromTranslation(&cap->mShadowMat, renderPos.x, renderPos.y, renderPos.z);
+                Matrix4x3_ApplyInPlaceToRotationXYZExt(&cap->mShadowMat,
+                                                        cap->mAngle.x, cap->mAngle.y, cap->mAngle.z);
+            }
             cap->mCarryMatrix = &cap->mShadowMat;
             cap->param1 = 0;
             cap->mTakenStep = 0xc5;
