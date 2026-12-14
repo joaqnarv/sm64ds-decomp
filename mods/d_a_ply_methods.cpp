@@ -16766,8 +16766,9 @@ int daPly_c::St_GroundPound_Main() {
         if (st != 0) {
             /*
              * Odyssey-style Ground Pound Jump. The normal ground-pound impact
-             * opens a short six-frame recovery window. If Mario (param1 == 0)
-             * presses the mapped jump action during that window, reuse the
+             * opens a short recovery window. Behavior decrements mStateTimer
+             * before dispatch, so st > 1 accepts the first four follow-up
+             * player updates. If Mario (param1 == 0) presses jump, reuse the
              * native jump state and give it a stronger vertical launch.
              * ChangeState keeps the engine's normal animation, collision,
              * landing and gravity path; this only changes the take-off speed.
@@ -20043,15 +20044,15 @@ int daPly_c::Behavior() {
     TryBecomeFireYoshi();
 
     /*
-     * Odyssey DS prototype: down + the native jump/action press starts a
-     * butt-slide while Mario has momentum and is grounded.  ControllerInput
-     * is already remapped by the selected control mode: bit 0x0002 is the
-     * native jump action, not a raw KEYINPUT bit.  Down is read from ny
-     * (negative Y); this is also the direction convention used by the
-     * original climb state when it checks ny < -0xc00.
+     * Down + the mapped jump action starts the Odyssey roll prototype.
+     * ControllerInput is already remapped by the selected control mode:
+     * bit 0x0002 is the native jump action, not a raw KEYINPUT bit. Down is
+     * read from ny (negative Y), the same convention used by the climb state.
      *
-     * Keep the original movement, collision and animation state machine.
-     * This remains an input bridge, not a custom Odyssey roll implementation.
+     * The prototype reuses the native grounded slide and collision path and
+     * adds a short full-body pitch rotation. Animation 0x41 remains the stock
+     * butt-slide clip; a custom curled-roll BCA is still required for a close
+     * visual match.
      */
     if (mIsControlDisabled == 0 && mIsNoControl == 0 &&
         mIsTakingDamage == 0 && mIsAirborne == 0 &&
