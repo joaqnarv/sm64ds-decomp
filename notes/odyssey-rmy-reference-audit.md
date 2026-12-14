@@ -93,7 +93,8 @@ Do not claim Cappy or capture works until actor creation, collision, return, and
 | Input bridge into native slide | Implemented in source; not build- or hardware-verified |
 | Ground Pound Jump | Source transition added in `St_GroundPound_Main`; native jump state with stronger take-off speed and a four-update input window; not built or tested |
 | Odyssey roll | Source prototype: native slide + speed burst + full-body pitch turn + procedural spine/head curl; starts from Down + Jump or crouch + attack after ground-pound impact; still uses stock butt-slide animation 0x41, not built or visually tested |
-| Dive / long jump / backflip / side flip / wall jump / triple jump | Corresponding native states and transition code exist; Odyssey remapping/tuning is still incomplete |
+| Long jump | Crouch + Jump while moving enters the native long-jump state; source-only, unbuilt |
+| Dive / backflip / side flip / wall jump / triple jump | Corresponding native states and transition code exist; Odyssey remapping/tuning is still incomplete |
 | Full custom movement physics | Not implemented |
 | Dive/ground-pound/other move remapping | Only Ground Pound Jump has a new Odyssey-style transition; the rest are not mapped |
 | Cappy throw/return/hover | Not implemented |
