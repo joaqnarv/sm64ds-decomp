@@ -16963,10 +16963,13 @@ int daPly_c::BeginAttack() {
         capPos.x += FX_MUL(0x28000, FX_SinIdx((u16)mAngle.y >> 4));
         capPos.y += 0x60000;
         capPos.z += FX_MUL(0x28000, FX_CosIdx((u16)mAngle.y >> 4));
-        mCapActor = dActor_c::Spawn(0x10d, 1, capPos, &mAngle, mAreaId, -1);
+        mCapActor = dActor_c::Spawn(0x10d, 0x11, capPos, &mAngle, mAreaId, -1);
         if (mCapActor != 0) {
             daObjMarioCap_c *cap = (daObjMarioCap_c *)mCapActor;
             cap->mPlayer = this;
+            cap->mCapIcon.Unlink();
+            cap->mIconKind = 0xff;
+            cap->mCarryMatrix = &cap->mShadowMat;
             cap->mTakenStep = 0xc5;
             cap->mStartTimer = 0;
             cap->mStateTimer = 200;
@@ -20151,7 +20154,10 @@ int daPly_c::Behavior() {
         if (cap->mTakenStep >= 0xc5 && cap->mTakenStep <= 0xc8) {
             ControllerInput *ci = &data_0209f498[gActivePlayerSlot];
             cap->mStateTimer = 200;
-            cap->mWithMeshClsn.ClearAllGroundFlags();
+            if (cap->mTakenStep != 0xc8) {
+                cap->UpdatePos(&cap->mdCcAc_c);
+                cap->UpdateWMClsn(cap->mWithMeshClsn, 0);
+            }
 
             if (cap->mTakenStep == 0xc5) {
                 if (cap->mdCcAc_c.otherOwner != 0) {
@@ -20163,7 +20169,6 @@ int daPly_c::Behavior() {
                             goomba->mState < daKrb_c::STATE_TUMBLE) {
                             cap->mAttachedActor = goomba;
                             cap->mTakenStep = 0xc8;
-                            goomba->mEatingPlayer = this;
                             goomba->mState = daKrb_c::STATE_JUMP;
                             goomba->mStateTimer = 0;
                             goomba->mHorzSpeed = 0;
@@ -20212,7 +20217,6 @@ int daPly_c::Behavior() {
                     mOpacity = 0x1f;
                     ChangeState(daPly_c::ST_WAIT);
                 } else {
-                    goomba->mEatingPlayer = this;
                     goomba->mState = daKrb_c::STATE_JUMP;
                     goomba->mTargetAngleY = mDesiredAngleY;
                     goomba->mPrevAngle.y = mDesiredAngleY;
@@ -20229,7 +20233,6 @@ int daPly_c::Behavior() {
                     cap->mSpeed.y = 0;
                     cap->mVertAccel = 0;
                     if (ci->pressed & 1) {
-                        goomba->mEatingPlayer = 0;
                         goomba->mState = daKrb_c::STATE_WALK;
                         goomba->mStateTimer = 0;
                         goomba->mHorzSpeed = 0;
@@ -20245,6 +20248,15 @@ int daPly_c::Behavior() {
             }
 
             if (cap->mTakenStep == 0xc7) {
+                if (cap->mAttachedActor != 0) {
+                    daKrb_c *goomba = (daKrb_c *)cap->mAttachedActor;
+                    if (goomba->aliveState == 1 && goomba->mDeathState == daKrb_c::DEATH_NONE) {
+                        goomba->mState = daKrb_c::STATE_WALK;
+                        goomba->mStateTimer = 0;
+                        goomba->mHorzSpeed = 0;
+                    }
+                    cap->mAttachedActor = 0;
+                }
                 if (Vec3_Dist(&cap->mPos, &mPos) < 0x50000) {
                     cap->MarkForDestruction();
                     mCapActor = 0;
@@ -20262,6 +20274,17 @@ int daPly_c::Behavior() {
                     cap->mVertAccel = 0;
                 }
             }
+
+            {
+                Vector3 renderPos;
+                Vec3_Asr(&renderPos, &cap->mPos, 3);
+                Matrix4x3_FromTranslation(&cap->mShadowMat, renderPos.x, renderPos.y, renderPos.z);
+                Matrix4x3_ApplyInPlaceToRotationXYZExt(&cap->mShadowMat,
+                                                        cap->mAngle.x, cap->mAngle.y, cap->mAngle.z);
+            }
+
+            if (cap->mAreaId != mAreaId && cap->mTakenStep != 0xc8)
+                cap->mTakenStep = 0xc7;
         }
     }
 
