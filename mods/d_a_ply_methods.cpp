@@ -52,6 +52,8 @@
 #include "ParticleIds.h"
 #include "common.h"
 #include "daPly_c.h"
+#include "daObjMarioCap_c.h"
+#include "daKrb_c.h"
 #include "EndingFlyPoint.h"
 #include "SpawnInfo.h"
 #include "dExtAnm2Model_c.h"
@@ -16942,6 +16944,41 @@ int daPly_c::St_GroundPound_Init() {
 
 int daPly_c::BeginAttack() {
     extern char data_0209f49c[];
+    /*
+     * Odyssey Cappy prototype. Reuse the registered Mario-cap actor (0x10d)
+     * with its timed/falling state, then drive its native movement from the
+     * player update. Marker 0xc5 distinguishes this thrown cap from scripted
+     * cutscene caps which also use mCapActor.
+     */
+    if (param1 == 0 && mIsMega == 0 && mCapActor != 0) {
+        daObjMarioCap_c *cap = (daObjMarioCap_c *)mCapActor;
+        if (cap->mTakenStep == 0xc5 || cap->mTakenStep == 0xc6 ||
+            cap->mTakenStep == 0xc7 || cap->mTakenStep == 0xc8) {
+            cap->mTakenStep = 0xc7;
+            return 1;
+        }
+    }
+    if (param1 == 0 && mIsMega == 0 && mCapActor == 0) {
+        Vector3 capPos = mPos;
+        capPos.x += FX_MUL(0x28000, FX_SinIdx((u16)mAngle.y >> 4));
+        capPos.y += 0x60000;
+        capPos.z += FX_MUL(0x28000, FX_CosIdx((u16)mAngle.y >> 4));
+        mCapActor = dActor_c::Spawn(0x10d, 1, capPos, &mAngle, mAreaId, -1);
+        if (mCapActor != 0) {
+            daObjMarioCap_c *cap = (daObjMarioCap_c *)mCapActor;
+            cap->mPlayer = this;
+            cap->mTakenStep = 0xc5;
+            cap->mStartTimer = 0;
+            cap->mStateTimer = 200;
+            cap->mHorzSpeed = 0x30000;
+            cap->mSpeed.y = 0x8000;
+            cap->mVertAccel = -0x400;
+            cap->mTerminalVelocity = -0xa000;
+            cap->mPrevAngle.y = mAngle.y;
+            mHasNoCap = 1;
+            return 1;
+        }
+    }
     if (IsHoldingObject(this)) {
         ChangeState(data_ov002_021105d4);
         return 1;
@@ -18923,6 +18960,16 @@ int daPly_c::CheckAirCancels() {
             return 1;
         }
 
+        if (param1 == 0 && mIsMega == 0) {
+            if (data_0209f498[gActivePlayerSlot].ny < -0x800) {
+                mPrevAngle.y = mAngle.y;
+                ChangeState(data_ov002_021105bc);
+            } else {
+                BeginAttack();
+            }
+            return 1;
+        }
+
         if (IsState(data_ov002_0211019c) && mJumpComboStage != 2) {
             if (BeginAttack())
                 return 1;
@@ -20092,6 +20139,131 @@ int daPly_c::Behavior() {
     CheckWarpRequest();
     UpdateCameraMode();
     TryBecomeFireYoshi();
+
+    /*
+     * Cappy flight / recall / first capture prototype.
+     * 0xc5 = outbound, 0xc6 = hover, 0xc7 = return, 0xc8 = capturing.
+     * The thrown object is the retail 0x10d cap actor, so it keeps the
+     * original actor heap, collision, animation and render lifecycle.
+     */
+    if (mCapActor != 0) {
+        daObjMarioCap_c *cap = (daObjMarioCap_c *)mCapActor;
+        if (cap->mTakenStep >= 0xc5 && cap->mTakenStep <= 0xc8) {
+            ControllerInput *ci = &data_0209f498[gActivePlayerSlot];
+            cap->mStateTimer = 200;
+            cap->mWithMeshClsn.ClearAllGroundFlags();
+
+            if (cap->mTakenStep == 0xc5) {
+                if (cap->mdCcAc_c.otherOwner != 0) {
+                    dActor_c *hit = dActor_c::FindWithID(cap->mdCcAc_c.otherOwner);
+                    if (hit != 0 && hit->actorID == 201) {
+                        daKrb_c *goomba = (daKrb_c *)hit;
+                        if (goomba->mGoombaType == daKrb_c::GOOMBA_SMALL &&
+                            goomba->mDeathState == daKrb_c::DEATH_NONE &&
+                            goomba->mState < daKrb_c::STATE_TUMBLE) {
+                            cap->mAttachedActor = goomba;
+                            cap->mTakenStep = 0xc8;
+                            goomba->mEatingPlayer = this;
+                            goomba->mState = daKrb_c::STATE_JUMP;
+                            goomba->mStateTimer = 0;
+                            goomba->mHorzSpeed = 0;
+                            mIsNoControl = 1;
+                            mIsControlDisabled = 1;
+                            mIsBodyClsnEnabled = 0;
+                            mOpacity = 0;
+                            mHorzSpeed = 0;
+                            mSpeed.y = 0;
+                            mIsAirborne = 0;
+                            ChangeState(daPly_c::ST_WAIT);
+                            mIsNoControl = 1;
+                            mIsControlDisabled = 1;
+                        } else {
+                            cap->mTakenStep = 0xc7;
+                        }
+                    } else {
+                        cap->mTakenStep = 0xc7;
+                    }
+                }
+                if (cap->mTakenStep == 0xc5 &&
+                    (cap->mWithMeshClsn.IsOnGround() || cap->mWithMeshClsn.IsOnWall())) {
+                    cap->mTakenStep = 0xc7;
+                }
+                if (cap->mTakenStep == 0xc5 && ++cap->mStartTimer > 18) {
+                    cap->mTakenStep = 0xc6;
+                    cap->mStartTimer = 0;
+                }
+                cap->mPrevAngle.y = mAngle.y;
+            } else if (cap->mTakenStep == 0xc6) {
+                cap->mHorzSpeed = 0;
+                cap->mSpeed.y = 0;
+                cap->mVertAccel = 0;
+                if (++cap->mStartTimer > 10) {
+                    cap->mTakenStep = 0xc7;
+                    cap->mStartTimer = 0;
+                }
+            } else if (cap->mTakenStep == 0xc8) {
+                daKrb_c *goomba = (daKrb_c *)cap->mAttachedActor;
+                if (goomba == 0 || goomba->aliveState != 1 ||
+                    goomba->mDeathState != daKrb_c::DEATH_NONE) {
+                    cap->mTakenStep = 0xc7;
+                    mIsNoControl = 0;
+                    mIsControlDisabled = 0;
+                    mIsBodyClsnEnabled = 1;
+                    mOpacity = 0x1f;
+                    ChangeState(daPly_c::ST_WAIT);
+                } else {
+                    goomba->mEatingPlayer = this;
+                    goomba->mState = daKrb_c::STATE_JUMP;
+                    goomba->mTargetAngleY = mDesiredAngleY;
+                    goomba->mPrevAngle.y = mDesiredAngleY;
+                    goomba->mAngle.y = mDesiredAngleY;
+                    goomba->mHorzSpeed = ci->mag ? FX_MUL(0x24000, ci->mag) : 0;
+                    if ((ci->pressed & 2) && goomba->mWithMeshClsn.IsOnGround()) {
+                        goomba->mSpeed.y = 0x28000;
+                        goomba->mWithMeshClsn.ClearGroundFlag();
+                    }
+                    cap->mPos.x = goomba->mPos.x;
+                    cap->mPos.y = goomba->mPos.y + 0x6c000;
+                    cap->mPos.z = goomba->mPos.z;
+                    cap->mHorzSpeed = 0;
+                    cap->mSpeed.y = 0;
+                    cap->mVertAccel = 0;
+                    if (ci->pressed & 1) {
+                        goomba->mEatingPlayer = 0;
+                        goomba->mState = daKrb_c::STATE_WALK;
+                        goomba->mStateTimer = 0;
+                        goomba->mHorzSpeed = 0;
+                        cap->mAttachedActor = 0;
+                        cap->mTakenStep = 0xc7;
+                        mIsNoControl = 0;
+                        mIsControlDisabled = 0;
+                        mIsBodyClsnEnabled = 1;
+                        mOpacity = 0x1f;
+                        ChangeState(daPly_c::ST_WAIT);
+                    }
+                }
+            }
+
+            if (cap->mTakenStep == 0xc7) {
+                if (Vec3_Dist(&cap->mPos, &mPos) < 0x50000) {
+                    cap->MarkForDestruction();
+                    mCapActor = 0;
+                    mHasNoCap = 0;
+                } else {
+                    cap->mPrevAngle.y = Vec3_HorzAngle(&cap->mPos, &mPos);
+                    cap->mAngle.y = cap->mPrevAngle.y;
+                    cap->mHorzSpeed = 0x30000;
+                    {
+                        int dy = mPos.y + 0x50000 - cap->mPos.y;
+                        if (dy > 0x18000) dy = 0x18000;
+                        if (dy < -0x18000) dy = -0x18000;
+                        cap->mSpeed.y = dy >> 2;
+                    }
+                    cap->mVertAccel = 0;
+                }
+            }
+        }
+    }
 
     /*
      * Odyssey long jump: while moving, hold crouch and tap jump. This uses
