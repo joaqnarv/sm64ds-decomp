@@ -20259,7 +20259,9 @@ int daPly_c::Behavior() {
             if (cap->mTakenStep == 0xc7) {
                 if (cap->param1 != 0) {
                     daKrb_c *goomba = (daKrb_c *)dActor_c::FindWithID(cap->param1);
-                    if (goomba->aliveState == 1 && goomba->mDeathState == daKrb_c::DEATH_NONE) {
+                    /* The Goomba can be removed between recall and return cleanup. */
+                    if (goomba != 0 && goomba->aliveState == 1 &&
+                        goomba->mDeathState == daKrb_c::DEATH_NONE) {
                         goomba->mState = daKrb_c::STATE_WALK;
                         goomba->mStateTimer = 0;
                         goomba->mHorzSpeed = 0;
