@@ -20210,7 +20210,24 @@ int daPly_c::Behavior() {
                 cap->mHorzSpeed = 0;
                 cap->mSpeed.y = 0;
                 cap->mVertAccel = 0;
-                if (++cap->mStartTimer > 10) {
+
+                /*
+                 * Odyssey Cap Jump prototype. While Cappy is hovering, a
+                 * descending Mario who crosses its height within the
+                 * horizontal catch radius bounces upward. ChangeState runs
+                 * the native jump init/animation; the stronger impulse is
+                 * applied afterward so the normal init cannot overwrite it.
+                 */
+                if (mIsAirborne != 0 && mSpeed.y < 0 &&
+                    mPos.y >= cap->mPos.y && mPos.y - cap->mPos.y < 0x60000 &&
+                    Vec3_HorzDist(&mPos, &cap->mPos) < 0x50000) {
+                    mJumpComboTimer = 0;
+                    mJumpComboStage = 0;
+                    ChangeState(data_ov002_0211019c);
+                    mSpeed.y = 0x38000;
+                    cap->mTakenStep = 0xc7;
+                    cap->mStartTimer = 0;
+                } else if (++cap->mStartTimer > 30) {
                     cap->mTakenStep = 0xc7;
                     cap->mStartTimer = 0;
                 }
