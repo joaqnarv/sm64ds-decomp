@@ -203,3 +203,27 @@ The first Cappy/capture gameplay prototype is now committed in `mods/d_a_ply_met
 - The implementation source has grown by several kilobytes. The current mod delinks entry for `mods/d_a_ply_methods.cpp` still reserves its pre-existing overlay range; only an actual `rombuild.py --profile mods` link can confirm whether the generated code and data fit. Do not treat this source milestone as a working ROM until that gate passes.
 
 The implementation is an early playable-mechanics prototype in source, not a verified NDS build.
+
+
+## Capture hardening milestone — 2026-12-15 (v2.6)
+
+Branch: `odyssey/goomba-capture-hardening-v2.6`, based on `odyssey/capture-hardening-v2.5`.
+
+### Change made
+
+- Hardened the Cappy return-cleanup path in `mods/d_a_ply_methods.cpp`: the Goomba lookup result is now checked for null before reading `aliveState` or `mDeathState`. The actor can disappear between capture/recall and the return cleanup, so the previous unconditional dereference was unsafe.
+- The edit is deliberately limited to the mod-only translation unit. No retail `src/` file, ROM asset, or decompilation match was changed.
+- Static source assertions confirmed exactly one intended replacement, the new null guard, the existing capture-time null guard, and the small-Goomba-only target filter.
+
+### Remaining capture risks (not represented as fixed)
+
+- The captured Goomba is still driven by changing its existing AI state and movement fields from Mario's update. Its own `Behavior()` continues to run autonomous target selection, hit handling, collision, cliff checks, and state dispatch. This is a prototype bridge, not yet a dedicated captured-mode branch in the Goomba overlay.
+- The capture exit/return paths still need a complete audit for target destruction, scene/area transitions, Mario damage/death, cutscenes, and player-state restoration. The current code does not yet prove all exceptional paths are safe.
+- Camera following, Goomba-specific HUD, and dedicated Cappy model/animation are not implemented.
+- No Goomba overlay source was modified; its retail delinks allocation remains unchanged. No overlay-size budget has been validated for a future Goomba-side implementation.
+
+### Validation
+
+- GitHub source update committed on the v2.6 branch.
+- Static source assertions: passed.
+- ROM build with the pinned toolchain, emulator test, and original-DS test: not run. The branch must not be described as a playable or verified ROM until those gates pass.
